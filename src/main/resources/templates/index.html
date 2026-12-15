@@ -15,15 +15,18 @@
             box-shadow: 0 4px 8px rgba(0,0,0,0.1);
             border-radius: 10px;
         }
-        .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px;
-            border-radius: 10px 10px 0 0;
-            margin-bottom: 20px;
+        .video-badge {
+            position: absolute;
+            left: 6px;
+            bottom: 6px;
+            color: #fff;
+            font-size: 12px;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+            pointer-events: none;
         }
         .ql-container {
-            min-height: 150px;
+            min-height: 240px;
+            font-size: 14px;
         }
         
         /* 改善图片在编辑器中的显示效果 */
@@ -53,140 +56,137 @@
         .ql-editor p, .ql-editor h1, .ql-editor h2, .ql-editor h3, .ql-editor ul, .ql-editor ol {
             margin-bottom: 10px;
         }
-        .file-list {
-            max-height: 200px;
-            overflow-y: auto;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            padding: 10px;
-            background-color: #f8f9fa;
-        }
-        .file-item {
-            padding: 5px;
-            cursor: pointer;
-            border-bottom: 1px solid #eee;
-        }
-        .file-item:hover {
-            background-color: #e9ecef;
-        }
-        .file-item.selected {
-            background-color: #007bff;
-            color: white;
+        .grid-thumb {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            object-fit: cover;
+            border-radius: 6px;
+            border: 1px solid #dee2e6;
+            display: block;
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-md-10">
-                <div class="card">
-                    <div class="header">
-<!--                        <h1 class="text-center">修车推荐</h1>-->
-<!--                        <p class="text-center mb-0">通过此页面可以向指定聊天推送带文案的图片</p>-->
-                    </div>
-                    
-                    <div class="card-body">
-                        <form id="photoForm">
-                            <div class="mb-3">
-                                <label for="chatId" class="form-label">聊天ID:</label>
-                                <input type="text" class="form-control" id="chatId" th:value="${chatId}" placeholder="输入目标聊天ID（留空使用默认值）">
-                                <div class="form-text">请输入接收消息的聊天ID（群组ID或用户ID）</div>
-                            </div>
-                            
-                            <div class="mb-3" id="editorSection">
-                                <label for="captionEditor" class="form-label">内容编辑器:</label>
-                                <div id="captionEditor" style="height: 200px;"></div>
-                                <div class="form-text">使用上方工具栏编辑内容，支持富文本格式、插入图片和视频</div>
-                            </div>
-                            
-                            <div class="mb-3">
-                                <label for="imageType" class="form-label">消息类型:</label>
-                                <select class="form-select" id="imageType" required>
-                                    <option value="textonly" selected>纯文字</option>
-                                    <option value="pureimage">纯图片</option>
-                                    <option value="richtext">富文本</option>
-                                    <option value="grid">多图加视频</option>
-                                </select>
-                            </div>
-                            
-                            <div class="mb-3" id="localImageSection">
-                                <label for="photoPath" class="form-label">图片路径/URL/Data URL:</label>
-                                <input type="text" class="form-control" id="photoPath" placeholder="例如: C:/images/photo.jpg 或 https://example.com/image.jpg">
-                                <div class="mt-2">
-                                    <label class="form-label">或选择本地文件:</label>
-                                    <input type="file" class="form-control" id="localImageFile" accept="image/*" placeholder="选择本地图片文件">
-                                </div>
-                                <div class="mt-2">
-                                    <div id="imagePreview" class="border rounded p-2" style="display: none;">
-                                        <small class="text-muted">预览:</small>
-                                        <img id="previewImg" src="" alt="预览" class="img-fluid mt-1" style="max-height: 200px;">
-                                    </div>
-                                </div>
-                            </div>
-                            
+    <div class="container-xxl py-2" style="max-width: 1200px;">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h4 class="mb-1">修车推荐 · 消息推送</h4>
+                <div class="text-muted small">编辑内容并发送到 Telegram 频道 / 群组</div>
+            </div>
+        </div>
 
-                            
-                            <div class="mb-3 d-none" id="folderImageSection">
-                                <label class="form-label">选择本地图片文件:</label>
-                                <div class="input-group">
-                                    <input type="file" class="form-control" id="localImageFile" accept="image/*" multiple>
-                                    <button class="btn btn-outline-secondary" type="button" id="uploadFileBtn">上传文件</button>
-                                </div>
-                                
-                                <div class="mt-2">
-                                    <label class="form-label">已选择的文件:</label>
-                                    <div id="selectedFileList" class="file-list">
-                                        <div class="text-muted text-center py-3">请选择本地文件</div>
-                                    </div>
-                                </div>
+        <form id="photoForm">
+            <div class="row g-4">
+                <!-- 移动端：目标频道排在最前 -->
+                <div class="col-lg-4 order-lg-2">
+                    <div class="card position-sticky" style="top: 16px;">
+                        <div class="card-body">
+                            <div class="fw-semibold mb-3">目标频道</div>
+                            <select class="form-select" id="chatIdSelect">
+                                <option value="">加载中...</option>
+                            </select>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="manualChatIdToggle">
+                                <label class="form-check-label" for="manualChatIdToggle">手动输入聊天ID / 群组ID</label>
                             </div>
-                            
-                            <div class="mb-3 d-none" id="gridImageSection">
-                                <label class="form-label">上传九宫格图片:</label>
-                                <div class="input-group">
-                                    <input type="file" class="form-control" id="gridImages" accept="image/*" multiple>
-                                    <button class="btn btn-outline-secondary" type="button" id="addMoreImages">添加更多图片</button>
-                                </div>
-                                <div class="form-text">选择最多9张图片作为九宫格布局</div>
-                                
-                                <div class="mt-2">
-                                    <label class="form-label">上传视频:</label>
-                                    <input type="file" class="form-control" id="gridVideo" accept="video/*">
-                                    <div class="form-text">选择一个视频文件（可选）</div>
-                                </div>
-                                
-                                <div class="mt-2">
-                                    <label class="form-label">九宫格预览:</label>
-                                    <div id="gridPreview" class="row row-cols-3 g-2"></div>
-                                </div>
-                                
-                                <!-- 隐藏的文件输入框用于累积选择 -->
-                                <input type="file" class="form-control d-none" id="hiddenGridImages" accept="image/*" multiple>
-                            </div>
-                            
-                            <div class="d-grid gap-2">
-                                <button type="submit" class="btn btn-primary btn-lg">发送消息</button>
-                                <button type="button" class="btn btn-success btn-lg" id="previewBtn">预览效果</button>
-                            </div>
-                        </form>
-                        
-                        <div class="mt-4 p-3 bg-light rounded" id="resultDiv" style="display: none;">
-                            <h5>操作结果:</h5>
-                            <p id="resultText"></p>
+                            <input type="text" class="form-control mt-2 d-none" id="chatIdManual" placeholder="输入目标聊天ID（留空使用默认值）">
+                            <input type="hidden" id="defaultChatId" th:value="${chatId}">
+                            <div class="form-text">从已保存的频道中选择，或在页面底部「频道管理」中添加</div>
                         </div>
-                        
-<!--                        <div class="mt-4">-->
-<!--                            <h5>使用说明:</h5>-->
-<!--                            <ul>-->
-<!--                                <li>聊天ID: 可以是群组ID或用户的ID</li>-->
-<!--                                <li>富文本编辑器: 支持格式化文本，如粗体、斜体、链接等</li>-->
-<!--                                <li>本地图片路径: 需要服务器上存在该图片文件</li>-->
-<!--                                <li>网络图片URL: 支持常见的图片格式（jpg, png, gif等）</li>-->
-<!--                                <li>从文件夹选择: 输入文件夹路径后点击"加载文件"按钮，可以从列表中选择图片</li>-->
-<!--                            </ul>-->
-<!--                        </div>-->
                     </div>
                 </div>
+
+                <div class="col-lg-8 order-lg-1">
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <div class="fw-semibold mb-3">九宫格相册</div>
+
+                            <div id="gridImageSection">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="form-label mb-0" for="gridImages">图片 / 视频</label>
+                                    <span class="small text-muted" id="gridCount">已选 0/9 项</span>
+                                </div>
+                                <div class="input-group">
+                                    <input type="file" class="form-control" id="gridImages" accept="image/*,video/*" multiple>
+                                    <button class="btn btn-outline-secondary" type="button" id="addMoreImages">添加更多</button>
+                                    <button class="btn btn-outline-danger" type="button" id="clearGridImages">清空</button>
+                                </div>
+                                <div class="form-text">图片和视频可混合选择，最多 9 项；发送后拼成一个相册，只有 1 项时按单条消息发送</div>
+
+                                <div id="gridPreview" class="row row-cols-3 g-2 mt-1"></div>
+
+                                <!-- 隐藏的文件输入框用于累积选择 -->
+                                <input type="file" class="form-control d-none" id="hiddenGridImages" accept="image/*,video/*" multiple>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <div class="fw-semibold mb-3">文案（显示在相册下方）</div>
+
+                            <div id="editorSection">
+                                <div id="captionEditor" style="height: 220px;"></div>
+                                <div class="form-text mt-2">换行、emoji、#话题、@用户名 都会原样保留；支持加粗、斜体、链接</div>
+                            </div>
+                            <div class="d-flex flex-column flex-sm-row gap-2">
+                                <button type="submit" class="btn btn-primary btn-lg flex-grow-1">发送九宫格</button>
+                                <button type="button" class="btn btn-outline-secondary btn-lg" id="previewBtn">预览效果</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
+
+        <div id="resultDiv" class="alert d-none mt-3" role="alert"></div>
+
+        <div class="card mt-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>频道管理</span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#addChannelCollapse">添加频道</button>
+                    <button class="btn btn-sm btn-outline-primary" type="button" id="refreshChannelsBtn">刷新</button>
+                </div>
+            </div>
+            <div class="collapse" id="addChannelCollapse">
+                <div class="card-body border-bottom">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label" for="newChannelChatId">聊天ID / @频道用户名</label>
+                            <input type="text" class="form-control" id="newChannelChatId" placeholder="如 -1001234567890 或 @mychannel">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="newChannelName">备注名称（可选）</label>
+                            <input type="text" class="form-control" id="newChannelName" placeholder="默认使用频道标题">
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-primary w-100" type="button" id="addChannelBtn">添加</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-2">
+                        <thead>
+                            <tr>
+                                <th>备注名称</th>
+                                <th>频道标题</th>
+                                <th>聊天ID</th>
+                                <th>类型</th>
+                                <th>成员数</th>
+                                <th>机器人状态</th>
+                                <th>发布权限</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="channelTableBody">
+                            <tr><td colspan="8" class="text-center text-muted">加载中...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-text">成员数与机器人状态需要将机器人设为频道管理员后才能获取</div>
             </div>
         </div>
     </div>
@@ -293,68 +293,16 @@
                 };
             });
             
-            const imageTypeSelect = document.getElementById('imageType');
-            const localImageSection = document.getElementById('localImageSection');
-            const folderImageSection = document.getElementById('folderImageSection');
-            const gridImageSection = document.getElementById('gridImageSection'); // 新增九宫格部分
-            const editorSection = document.getElementById('editorSection');
-            
-            // 切换图片类型
-            imageTypeSelect.addEventListener('change', function() {
-                // 根据消息类型决定是否显示编辑器
-                if (this.value === 'textonly' || this.value === 'richtext') {
-                    // 纯文字和富文本模式显示编辑器
-                    editorSection.style.display = 'block';
-                } else {
-                    // 纯图片和九宫格模式隐藏编辑器
-                    editorSection.style.display = 'none';
-                }
-                if (this.value === 'pureimage') {
-                    // 纯图片模式 - 显示本地图片输入
-                    localImageSection.classList.remove('d-none');
-                    urlImageSection.classList.add('d-none');
-                    folderImageSection.classList.add('d-none');
-                    gridImageSection.classList.add('d-none');
-                } else if (this.value === 'grid') {
-                    // 九宫格模式
-                    localImageSection.classList.add('d-none');
-                    urlImageSection.classList.add('d-none');
-                    folderImageSection.classList.add('d-none');
-                    gridImageSection.classList.remove('d-none');
-                } else {
-                    // 纯文字和富文本模式 - 不需要图片输入区域
-                    localImageSection.classList.add('d-none');
-                    urlImageSection.classList.add('d-none');
-                    folderImageSection.classList.add('d-none');
-                    gridImageSection.classList.add('d-none');
-                }
-            });
-            
-            // 处理本地文件选择
-            document.getElementById('localImageFile').addEventListener('change', function(event) {
-                const file = event.target.files[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = function(e) {
-                        // 显示预览
-                        const previewDiv = document.getElementById('imagePreview');
-                        const previewImg = document.getElementById('previewImg');
-                        previewImg.src = e.target.result;
-                        previewDiv.style.display = 'block';
-                        
-                        // 将Data URL填充到文本框
-                        document.getElementById('photoPath').value = e.target.result;
-                    };
-                    reader.readAsDataURL(file);
-                }
-            });
-            
-            // 验证是否为有效的文件路径
-            function isValidFilePath(path) {
-                // 简单验证：检查是否包含常见的文件扩展名
-                const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
-                return imageExtensions.some(ext => path.toLowerCase().endsWith(ext));
-            }
+            // 默认文案模板：这段文字作为相册的 caption 显示在九宫格下方
+            quill.clipboard.dangerouslyPasteHTML(
+                '<p>🈵艺名: 昵称 #地域</p>' +
+                '<p><br></p>' +
+                '<p>💰课费: 价格<br>📛资料: 身高 体重 罩杯</p>' +
+                '<p><br></p>' +
+                '<p>🔖标签: 年份 风格 特点 #艺名</p>' +
+                '<p><br></p>' +
+                '<p>📩联系: @主号<br>🤖双向: @机器人号<br>（备注"学院推荐"进VIP群）</p>'
+            );
             
             // 九宫格图片累积选择功能
             let selectedGridFiles = [];
@@ -401,212 +349,311 @@
                 updateGridPreviews();
             });
             
-            // 更新九宫格预览
+            function isVideoFile(file) {
+                return file.type.startsWith('video/');
+            }
+
+            // 更新九宫格缩略图（图片和视频混合）
             function updateGridPreviews() {
                 const previewContainer = document.getElementById('gridPreview');
                 previewContainer.innerHTML = '';
-                
+                document.getElementById('gridCount').textContent = '已选 ' + selectedGridFiles.length + '/9 项';
+
                 selectedGridFiles.forEach((file, index) => {
-                    const reader = new FileReader();
-                    reader.onload = function(e) {
-                        const col = document.createElement('div');
-                        col.className = 'col';
-                        
-                        const img = document.createElement('img');
-                        img.src = e.target.result;
-                        img.className = 'img-fluid rounded';
-                        img.style.maxHeight = '100px';
-                        img.alt = `Preview ${index + 1}`;
-                        
-                        col.appendChild(img);
-                        previewContainer.appendChild(col);
-                    };
-                    reader.readAsDataURL(file);
+                    const col = document.createElement('div');
+                    col.className = 'col';
+
+                    const wrap = document.createElement('div');
+                    wrap.className = 'position-relative';
+
+                    const isVideo = isVideoFile(file);
+                    const media = document.createElement(isVideo ? 'video' : 'img');
+                    media.src = URL.createObjectURL(file);
+                    media.className = 'grid-thumb';
+                    media.alt = '第 ' + (index + 1) + ' 项';
+                    if (isVideo) {
+                        media.muted = true;
+                        media.preload = 'metadata';
+                        const badge = document.createElement('span');
+                        badge.className = 'video-badge';
+                        badge.textContent = '▶';
+                        wrap.appendChild(badge);
+                    }
+                    wrap.appendChild(media);
+                    col.appendChild(wrap);
+                    previewContainer.appendChild(col);
                 });
             }
-            
-            // 清空已选文件的函数（可选功能）
+
+            // 清空已选文件
             function clearSelectedGridFiles() {
                 selectedGridFiles = [];
-                const previewContainer = document.getElementById('gridPreview');
-                previewContainer.innerHTML = '';
+                document.getElementById('gridImages').value = '';
+                document.getElementById('hiddenGridImages').value = '';
+                updateGridPreviews();
             }
-            
+            document.getElementById('clearGridImages').addEventListener('click', clearSelectedGridFiles);
+
+            function showResult(message, success) {
+                const resultDiv = document.getElementById('resultDiv');
+                resultDiv.className = 'alert mt-3 ' + (success ? 'alert-success' : 'alert-danger');
+                resultDiv.textContent = message;
+            }
+
             // 表单提交
             document.getElementById('photoForm').addEventListener('submit', function(e) {
                 e.preventDefault();
-                
-                const chatId = document.getElementById('chatId').value || '-1002979306798'; // 使用默认聊天ID
-                // 获取富文本编辑器内容
-                const caption = quill.root.innerHTML; // 获取HTML格式的内容
-                const imageType = imageTypeSelect.value;
-                
-                // 检查富文本编辑器是否有内容（对于需要文本的类型）
-                if ((imageType === 'textonly' || imageType === 'richtext') && (!caption.trim() || caption === '<p><br></p>')) {
-                    alert('请在富文本编辑器中输入内容');
+
+                if (selectedGridFiles.length === 0) {
+                    alert('请先选择图片或视频');
                     return;
                 }
-                
-                let endpoint, data;
-                if (imageType === 'pureimage') {
-                    const photoPath = document.getElementById('photoPath').value;
-                    if (!photoPath.trim()) {
-                        alert('请输入图片路径');
-                        return;
-                    }
-                    // 检查是否为Data URL（本地文件或Base64编码）
-                    if (photoPath.startsWith('data:image/')) {
-                        // 如果是Data URL，使用字节数组方式发送
-                        endpoint = '/sendPhoto';
-                        data = { chatId, photoPath, caption };
-                    } else {
-                        // 如果是文件路径，判断是本地文件还是URL
-                        if (photoPath.startsWith('http://') || photoPath.startsWith('https://')) {
-                            // 网络图片URL
-                            endpoint = '/sendPhotoByUrl';
-                            data = { chatId, imageUrl: photoPath, caption };
-                        } else {
-                            // 本地文件路径
-                            endpoint = '/sendPhoto';
-                            data = { chatId, photoPath, caption };
-                        }
-                    }
-                } else if (imageType === 'grid') { // 九宫格选项
-                    const videoFile = document.getElementById('gridVideo').files[0];
-                    
-                    // 创建一个FormData对象来发送文件
-                    const formData = new FormData();
-                    formData.append('chatId', chatId);
-                    formData.append('caption', caption);
-                    
-                    // 添加累积的九宫格图片
-                    for (let i = 0; i < selectedGridFiles.length; i++) {
-                        formData.append('images', selectedGridFiles[i]);
-                    }
-                    
-                    // 添加视频（如果有的话）
-                    if (videoFile) {
-                        formData.append('video', videoFile);
-                    }
-                    
-                    // 使用FormData发送请求
-                    fetch('/sendGridContent', {
-                        method: 'POST',
-                        body: formData
-                    })
-                    .then(response => response.text())
-                    .then(result => {
-                        document.getElementById('resultText').textContent = result;
-                        document.getElementById('resultDiv').style.display = 'block';
-                        
-                        // 根据结果设置样式
-                        if (result.includes('成功')) {
-                            document.getElementById('resultDiv').className = 'mt-4 p-3 bg-success text-white rounded';
-                        } else {
-                            document.getElementById('resultDiv').className = 'mt-4 p-3 bg-danger text-white rounded';
-                        }
-                    })
-                    .catch(error => {
-                        document.getElementById('resultText').textContent = '请求失败: ' + error.message;
-                        document.getElementById('resultDiv').style.display = 'block';
-                        document.getElementById('resultDiv').className = 'mt-4 p-3 bg-danger text-white rounded';
-                    });
-                    
-                    return; // 提前返回，不执行后面的fetch
-                } else if (imageType === 'textonly') {
-                    // 纯文字模式，仅发送文本消息
-                    endpoint = '/sendTextOnly';
-                    data = { chatId, caption };
-                } else if (imageType === 'richtext') {
-                    // 富文本模式，包含编辑器中的所有内容（文本、图片、视频等），发送到富文本端点
-                    endpoint = '/sendTextOnly';
-                    data = { chatId, caption };
-                }
-                
-                // 发送请求
-                fetch(endpoint, {
+
+                const formData = new FormData();
+                formData.append('chatId', getTargetChatId());
+                formData.append('caption', quill.root.innerHTML);
+                selectedGridFiles.forEach(file => formData.append('files', file));
+
+                fetch('/sendGridContent', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(data)
+                    body: formData
                 })
                 .then(response => response.text())
-                .then(result => {
-                    document.getElementById('resultText').textContent = result;
-                    document.getElementById('resultDiv').style.display = 'block';
-                    
-                    // 根据结果设置样式
-                    if (result.includes('成功')) {
-                        document.getElementById('resultDiv').className = 'mt-4 p-3 bg-success text-white rounded';
-                    } else {
-                        document.getElementById('resultDiv').className = 'mt-4 p-3 bg-danger text-white rounded';
-                    }
-                })
-                .catch(error => {
-                    document.getElementById('resultText').textContent = '请求失败: ' + error.message;
-                    document.getElementById('resultDiv').style.display = 'block';
-                    document.getElementById('resultDiv').className = 'mt-4 p-3 bg-danger text-white rounded';
-                });
+                .then(result => showResult(result, result.includes('成功')))
+                .catch(error => showResult('请求失败: ' + error.message, false));
             });
             
-            // 获取可读的消息类型文本
-            function getReadableMessageType(type) {
-                switch(type) {
-                    case 'textonly':
-                        return '纯文字';
-                    case 'pureimage':
-                        return '纯图片';
-                    case 'richtext':
-                        return '富文本';
-                    case 'grid':
-                        return '多图加视频';
-                    default:
-                        return type;
-                }
-            }
-            
-            // 预览按钮
+            // 预览按钮：模拟频道中的相册帖子
             document.getElementById('previewBtn').addEventListener('click', function() {
-                const chatId = document.getElementById('chatId').value;
-                const caption = quill.root.innerHTML;
-                const imageType = imageTypeSelect.value;
-                
+                const chatId = getTargetChatId();
                 if (!chatId) {
-                    alert('请填写聊天ID');
+                    alert('请选择频道或填写聊天ID');
                     return;
                 }
-                
-                // 根据消息类型确定预览内容
-                let previewCaption = caption;
-                if (imageType !== 'richtext' && imageType !== 'textonly') {
-                    previewCaption = '（无文字内容）';
+                openGridPreview(chatId, quill.root.innerHTML);
+            });
+
+            // 模拟频道中的相册（图片/视频混合 + 下方文案）布局
+            function openGridPreview(chatId, caption) {
+                const totalItems = selectedGridFiles.length;
+                const hasCaption = quill.getText().trim().length > 0;
+
+                let tilesHtml = '';
+                selectedGridFiles.forEach(file => {
+                    if (isVideoFile(file)) {
+                        tilesHtml += `<div class="tile"><video src="${URL.createObjectURL(file)}" muted preload="metadata"></video><span class="video-badge">▶</span></div>`;
+                    } else {
+                        tilesHtml += `<div class="tile"><img src="${URL.createObjectURL(file)}"></div>`;
+                    }
+                });
+                if (!tilesHtml) {
+                    tilesHtml = '<div class="empty-hint">未选择图片/视频</div>';
                 }
-                
-                // 创建预览窗口
+
                 const previewWindow = window.open('', '_blank');
                 previewWindow.document.write(`
                     <html>
                         <head>
                             <title>预览</title>
                             <style>
-                                body { font-family: Arial, sans-serif; padding: 20px; }
-                                .preview-container { max-width: 600px; margin: 0 auto; }
-                                .chat-id { background-color: #e9ecef; padding: 10px; border-radius: 5px; margin-bottom: 20px; }
-                                .caption { background-color: #f8f9fa; padding: 15px; border-radius: 5px; }
-                                .message-type { background-color: #d1ecf1; padding: 10px; border-radius: 5px; margin-bottom: 10px; }
+                                body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: #dfe6e9; padding: 20px; margin: 0; }
+                                .meta { max-width: 420px; margin: 0 auto 12px; background: #fff; border-radius: 8px; padding: 8px 12px; color: #555; font-size: 13px; }
+                                .post { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+                                .album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: #000; }
+                                .album.single { grid-template-columns: 1fr; }
+                                .tile { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: #111; }
+                                .tile img, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+                                .album.single .tile { aspect-ratio: auto; }
+                                .album.single .tile img, .album.single .tile video { height: auto; max-height: 480px; object-fit: contain; }
+                                .video-badge { position: absolute; left: 8px; bottom: 8px; color: #fff; font-size: 14px; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+                                .caption { padding: 10px 12px; font-size: 14px; line-height: 1.5; color: #000; word-break: break-word; }
+                                .caption p { margin: 0 0 4px; }
+                                .caption p:last-child { margin-bottom: 0; }
+                                .empty-hint { grid-column: 1 / -1; padding: 40px 20px; text-align: center; color: #999; }
                             </style>
                         </head>
                         <body>
-                            <div class="preview-container">
-                                <div class="chat-id">聊天ID: ${chatId}</div>
-                                <div class="message-type">消息类型: ${getReadableMessageType(imageType)}</div>
-                                <div class="caption">内容: ${previewCaption}</div>
+                            <div class="meta">聊天ID: ${escapeHtml(chatId)} · 九宫格相册（共 ${totalItems} 项）</div>
+                            <div class="post">
+                                <div class="album${totalItems === 1 ? ' single' : ''}">${tilesHtml}</div>
+                                ${hasCaption ? `<div class="caption">${caption}</div>` : ''}
                             </div>
                         </body>
                     </html>
                 `);
+            }
+
+            // ===== 频道管理 =====
+            const chatIdSelect = document.getElementById('chatIdSelect');
+            const manualChatIdToggle = document.getElementById('manualChatIdToggle');
+            const chatIdManualInput = document.getElementById('chatIdManual');
+            const defaultChatId = document.getElementById('defaultChatId').value;
+            const channelTableBody = document.getElementById('channelTableBody');
+
+            const CHANNEL_TYPE_TEXT = {
+                channel: '频道',
+                supergroup: '超级群组',
+                group: '群组',
+                private: '私聊'
+            };
+            const BOT_STATUS_TEXT = {
+                creator: '创建者',
+                administrator: '管理员',
+                member: '普通成员',
+                restricted: '受限',
+                left: '已退出',
+                not_member: '未加入',
+                kicked: '已被移除'
+            };
+
+            let channels = [];
+
+            function getTargetChatId() {
+                let chatId;
+                if (manualChatIdToggle.checked) {
+                    chatId = chatIdManualInput.value.trim();
+                } else {
+                    chatId = chatIdSelect.value;
+                }
+                return chatId || defaultChatId;
+            }
+
+            function escapeHtml(text) {
+                return String(text == null ? '' : text)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function loadChannels() {
+                fetch('/api/channels')
+                    .then(response => response.json())
+                    .then(data => {
+                        channels = data;
+                        renderChannelSelect();
+                        renderChannelTable();
+                    })
+                    .catch(error => {
+                        channelTableBody.innerHTML = '<tr><td colspan="8" class="text-center text-danger">加载频道列表失败: '
+                            + escapeHtml(error.message) + '</td></tr>';
+                    });
+            }
+
+            function renderChannelSelect() {
+                const previous = chatIdSelect.value;
+                chatIdSelect.innerHTML = '';
+                if (channels.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = '暂无频道，请先在下方频道管理中添加';
+                    chatIdSelect.appendChild(opt);
+                    return;
+                }
+                channels.forEach(ch => {
+                    const opt = document.createElement('option');
+                    opt.value = ch.chatId;
+                    let label = ch.name || ch.chatId;
+                    if (ch.title && ch.title !== ch.name) {
+                        label += '（' + ch.title + '）';
+                    }
+                    if (ch.memberCount != null) {
+                        label += ' · ' + ch.memberCount + ' 成员';
+                    }
+                    opt.textContent = label;
+                    chatIdSelect.appendChild(opt);
+                });
+                if (previous && channels.some(ch => ch.chatId === previous)) {
+                    chatIdSelect.value = previous;
+                }
+            }
+
+            function renderChannelTable() {
+                if (channels.length === 0) {
+                    channelTableBody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">暂无频道，请添加</td></tr>';
+                    return;
+                }
+                channelTableBody.innerHTML = '';
+                channels.forEach(ch => {
+                    const tr = document.createElement('tr');
+                    const statusText = BOT_STATUS_TEXT[ch.botStatus] || ch.botStatus || '-';
+                    let statusClass = 'text-bg-danger';
+                    if (ch.botStatus === 'creator' || ch.botStatus === 'administrator') {
+                        statusClass = 'text-bg-success';
+                    } else if (ch.botStatus === 'member') {
+                        statusClass = 'text-bg-secondary';
+                    }
+                    const canPostBadge = ch.canPostMessages
+                        ? '<span class="badge text-bg-success">可发布</span>'
+                        : '<span class="badge text-bg-danger">不可发布</span>';
+                    const errorHtml = ch.error
+                        ? '<div class="small text-danger">' + escapeHtml(ch.error) + '</div>'
+                        : '';
+                    tr.innerHTML = `
+                        <td>${escapeHtml(ch.name || '-')}</td>
+                        <td>${escapeHtml(ch.title || '-')}${errorHtml}</td>
+                        <td><code>${escapeHtml(ch.chatId)}</code></td>
+                        <td>${CHANNEL_TYPE_TEXT[ch.type] || escapeHtml(ch.type || '-')}</td>
+                        <td>${ch.memberCount != null ? ch.memberCount : '-'}</td>
+                        <td><span class="badge ${statusClass}">${escapeHtml(statusText)}</span></td>
+                        <td>${canPostBadge}</td>
+                        <td><button class="btn btn-sm btn-outline-danger" data-chat-id="${escapeHtml(ch.chatId)}">删除</button></td>
+                    `;
+                    channelTableBody.appendChild(tr);
+                });
+                channelTableBody.querySelectorAll('button[data-chat-id]').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        deleteChannel(this.getAttribute('data-chat-id'));
+                    });
+                });
+            }
+
+            function addChannel() {
+                const chatId = document.getElementById('newChannelChatId').value.trim();
+                const name = document.getElementById('newChannelName').value.trim();
+                if (!chatId) {
+                    alert('请填写聊天ID');
+                    return;
+                }
+                fetch('/api/channels', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chatId, name })
+                })
+                .then(response => response.json())
+                .then(result => {
+                    alert(result.message);
+                    if (result.success) {
+                        document.getElementById('newChannelChatId').value = '';
+                        document.getElementById('newChannelName').value = '';
+                        loadChannels();
+                    }
+                })
+                .catch(error => alert('添加失败: ' + error.message));
+            }
+
+            function deleteChannel(chatId) {
+                const ch = channels.find(c => c.chatId === chatId);
+                if (!confirm('确定删除频道 ' + ((ch && ch.name) || chatId) + ' 吗？')) {
+                    return;
+                }
+                fetch('/api/channels/' + encodeURIComponent(chatId), { method: 'DELETE' })
+                    .then(response => response.json())
+                    .then(result => {
+                        alert(result.message);
+                        loadChannels();
+                    })
+                    .catch(error => alert('删除失败: ' + error.message));
+            }
+
+            manualChatIdToggle.addEventListener('change', function() {
+                chatIdManualInput.classList.toggle('d-none', !this.checked);
             });
+            document.getElementById('addChannelBtn').addEventListener('click', addChannel);
+            document.getElementById('refreshChannelsBtn').addEventListener('click', loadChannels);
+
+            loadChannels();
         });
     </script>
 </body>

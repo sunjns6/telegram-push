@@ -1,8 +1,9 @@
 package com.tutorial.telegrambot;
 
 import org.springframework.stereotype.Service;
+import org.telegram.telegrambots.meta.api.objects.Message;
 
-import java.util.ArrayList;
+import java.util.List;
 
 @Service
 public class BotService {
@@ -13,8 +14,8 @@ public class BotService {
         this.bot = bot;
     }
 
-    public void sendPhotoWithCaption(Long chatId, String photoPath, String caption) {
-        bot.sendPhotoWithCaption(chatId, photoPath, caption);
+    public Message sendPhotoWithCaption(Long chatId, String photoPath, String caption) {
+        return bot.sendPhotoWithCaption(chatId, photoPath, caption);
     }
 
     public void sendPhotoWithCaptionByUrl(Long chatId, String imageUrl, String caption) {
@@ -25,16 +26,20 @@ public class BotService {
         bot.sendPhotoWithCaptionAndFormat(chatId, photoPath, caption, parseMode);
     }
 
-    public void sendPhotoWithCaptionFromBytes(Long chatId, byte[] photoBytes, String caption) {
-        bot.sendPhotoWithCaptionFromBytes(chatId, photoBytes, caption);
+    public Message sendPhotoWithCaptionFromBytes(Long chatId, byte[] photoBytes, String caption) {
+        return bot.sendPhotoWithCaptionFromBytes(chatId, photoBytes, caption);
     }
     
     public void sendText(Long chatId, String text) {
         bot.sendText(chatId, text);
     }
     
-    public void sendVideoWithCaption(Long chatId, String videoPath, String caption) {
-        bot.sendVideoWithCaption(chatId, videoPath, caption);
+    public Message sendTextHtml(Long chatId, String text) {
+        return bot.sendTextHtml(chatId, text);
+    }
+    
+    public Message sendVideoWithCaption(Long chatId, String videoPath, String caption) {
+        return bot.sendVideoWithCaption(chatId, videoPath, caption);
     }
     
     public void sendVideoWithCaptionByUrl(Long chatId, String videoUrl, String caption) {
@@ -45,11 +50,15 @@ public class BotService {
         bot.sendVideoWithCaptionFromBytes(chatId, videoBytes, caption);
     }
     
-    public void sendMediaGroup(Long chatId, java.util.List<String> photoPaths, java.util.List<String> captions) {
-        bot.sendMediaGroup(chatId, photoPaths, captions);
+    public List<Message> sendMediaGroup(Long chatId, List<String> photoPaths, List<String> captions) {
+        return bot.sendMediaGroup(chatId, photoPaths, captions);
     }
     
-    public void sendMediaGroupFromBytes(Long chatId, java.util.List<byte[]> photoBytesList, java.util.List<String> captions) {
-        bot.sendMediaGroupFromBytes(chatId, photoBytesList, captions);
+    public List<Message> sendMediaGroupFromBytes(Long chatId, List<byte[]> photoBytesList, List<String> captions) {
+        return bot.sendMediaGroupFromBytes(chatId, photoBytesList, captions);
+    }
+    
+    public List<Message> sendMediaGroupMixed(Long chatId, List<String> mediaPaths, String caption) {
+        return bot.sendMediaGroupMixed(chatId, mediaPaths, caption);
     }
 }

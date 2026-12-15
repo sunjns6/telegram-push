@@ -2,15 +2,24 @@ package com.tutorial.telegrambot;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.telegram.telegrambots.bots.DefaultBotOptions;
 import org.telegram.telegrambots.bots.TelegramLongPollingBot;
 import org.telegram.telegrambots.meta.api.methods.CopyMessage;
+import org.telegram.telegrambots.meta.api.methods.groupadministration.GetChat;
+import org.telegram.telegrambots.meta.api.methods.groupadministration.GetChatMember;
+import org.telegram.telegrambots.meta.api.methods.groupadministration.GetChatMemberCount;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.methods.send.SendVideo;
 import org.telegram.telegrambots.meta.api.methods.send.SendMediaGroup;
+import org.telegram.telegrambots.meta.api.objects.Chat;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
+import org.telegram.telegrambots.meta.api.objects.Message;
+import org.telegram.telegrambots.meta.api.objects.User;
+import org.telegram.telegrambots.meta.api.objects.chatmember.ChatMember;
 import org.telegram.telegrambots.meta.api.objects.media.InputMedia;
 import org.telegram.telegrambots.meta.api.objects.media.InputMediaPhoto;
+import org.telegram.telegrambots.meta.api.objects.media.InputMediaVideo;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 
@@ -35,6 +44,26 @@ public class Bot extends TelegramLongPollingBot {
 
     @Value("${bot.default.chat.id}")
     private String defaultChatId;
+
+    /**
+     * 通过构造器注入代理配置：访问 api.telegram.org 需要代理时在 application.properties 中配置
+     */
+    public Bot(
+            @Value("${bot.proxy.type:NO_PROXY}") String proxyType,
+            @Value("${bot.proxy.host:}") String proxyHost,
+            @Value("${bot.proxy.port:0}") int proxyPort) {
+        super(buildOptions(proxyType, proxyHost, proxyPort));
+    }
+
+    private static DefaultBotOptions buildOptions(String proxyType, String proxyHost, int proxyPort) {
+        DefaultBotOptions options = new DefaultBotOptions();
+        if (proxyType != null && !proxyType.isBlank() && !"NO_PROXY".equalsIgnoreCase(proxyType.trim())) {
+            options.setProxyType(DefaultBotOptions.ProxyType.valueOf(proxyType.trim().toUpperCase()));
+            options.setProxyHost(proxyHost);
+            options.setProxyPort(proxyPort);
+        }
+        return options;
+    }
 
     @Override
     public String getBotUsername() {
@@ -77,13 +106,29 @@ public class Bot extends TelegramLongPollingBot {
     }
 
     /**
+     * 发送HTML格式的文本消息
+     */
+    public Message sendTextHtml(Long who, String what){
+        SendMessage sm = SendMessage.builder()
+                .chatId(who.toString())
+                .text(what)
+                .parseMode("HTML")
+                .build();
+        try {
+            return execute(sm);
+        } catch (TelegramApiException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
      * 发送本地图片和文字
      *
      * @param chatId  接收者聊天ID
      * @param photoPath 图片路径
      * @param caption 图片说明文字
      */
-    public void sendPhotoWithCaption(Long chatId, String photoPath, String caption) {
+    public Message sendPhotoWithCaption(Long chatId, String photoPath, String caption) {
         SendPhoto sendPhoto = new SendPhoto();
         sendPhoto.setChatId(chatId.toString());
         
@@ -96,10 +141,13 @@ public class Bot extends TelegramLongPollingBot {
             sendPhoto.setPhoto(new InputFile(new File(photoPath), new File(photoPath).getName()));
         }
         
-        sendPhoto.setCaption(caption);
+        if (caption != null && !caption.isEmpty()) {
+            sendPhoto.setCaption(caption);
+            sendPhoto.setParseMode("HTML");
+        }
         
         try {
-            execute(sendPhoto);
+            return execute(sendPhoto);
         } catch (TelegramApiException e) {
             throw new RuntimeException(e);
         }
@@ -117,7 +165,10 @@ public class Bot extends TelegramLongPollingBot {
         sendPhoto.setChatId(chatId.toString());
         // 根据Telegram Bot API要求，即使是URL也需要使用InputFile包装
         sendPhoto.setPhoto(new InputFile(imageUrl));
-        sendPhoto.setCaption(caption);
+        if (caption != null && !caption.isEmpty()) {
+            sendPhoto.setCaption(caption);
+            sendPhoto.setParseMode("HTML");
+        }
         
         try {
             execute(sendPhoto);
@@ -166,7 +217,7 @@ public class Bot extends TelegramLongPollingBot {
      * @param photoBytes 图片字节数组
      * @param caption 图片说明文字
      */
-    public void sendPhotoWithCaptionFromBytes(Long chatId, byte[] photoBytes, String caption) {
+    public Message sendPhotoWithCaptionFromBytes(Long chatId, byte[] photoBytes, String caption) {
         SendPhoto sendPhoto = new SendPhoto();
         sendPhoto.setChatId(chatId.toString());
         
@@ -181,56 +232,39 @@ public class Bot extends TelegramLongPollingBot {
             }
             
             sendPhoto.setPhoto(new InputFile(tempFile, tempFile.getName()));
-            sendPhoto.setCaption(caption);
+            if (caption != null && !caption.isEmpty()) {
+                sendPhoto.setCaption(caption);
+                sendPhoto.setParseMode("HTML");
+            }
             
-            execute(sendPhoto);
+            return execute(sendPhoto);
         } catch (TelegramApiException | java.io.IOException e) {
             throw new RuntimeException(e);
         }
     }
     
     /**
-     * 发送媒体组（多张图片）
+     * 发送媒体组（多张图片），整体作为一条相册消息，说明文字显示在相册下方
      *
      * @param chatId  接收者聊天ID
-     * @param photoPaths 图片路径列表
-     * @param captions 图片说明文字列表
+     * @param photoPaths 图片路径/URL列表
+     * @param captions 图片说明文字列表（仅第一个生效，Telegram相册共用一条说明）
      */
-    public void sendMediaGroup(Long chatId, List<String> photoPaths, List<String> captions) {
+    public List<Message> sendMediaGroup(Long chatId, List<String> photoPaths, List<String> captions) {
         SendMediaGroup sendMediaGroup = new SendMediaGroup();
         sendMediaGroup.setChatId(chatId.toString());
         
+        String caption = (captions != null && !captions.isEmpty()) ? captions.get(0) : null;
         List<InputMedia> mediaList = new ArrayList<>();
         
         for (int i = 0; i < photoPaths.size(); i++) {
-            String photoPath = photoPaths.get(i);
-            
-            InputMediaPhoto inputMediaPhoto;
-            // 检查是否为网络URL，如果是则直接使用字符串，否则作为本地文件处理
-            if (photoPath.startsWith("http://") || photoPath.startsWith("https://")) {
-                // 网络URL，直接使用字符串
-                inputMediaPhoto = InputMediaPhoto.builder()
-                    .media(photoPath)
-                    .build();
-            } else {
-                // 本地文件路径，使用文件路径字符串
-                inputMediaPhoto = InputMediaPhoto.builder()
-                    .media(photoPath)
-                    .build();
-            }
-            
-            // 根据Telegram Bot API规范，caption只能设置在媒体组的第一个元素上
-            if (captions != null && i < captions.size() && i == 0) {
-                inputMediaPhoto.setCaption(captions.get(i));
-            }
-            
-            mediaList.add(inputMediaPhoto);
+            mediaList.add(buildPhotoMedia(photoPaths.get(i), i == 0 ? caption : null));
         }
         
         sendMediaGroup.setMedias(mediaList);
         
         try {
-            execute(sendMediaGroup);
+            return execute(sendMediaGroup);
         } catch (TelegramApiException e) {
             throw new RuntimeException(e);
         }
@@ -241,47 +275,117 @@ public class Bot extends TelegramLongPollingBot {
      *
      * @param chatId  接收者聊天ID
      * @param photoBytesList 图片字节数组列表
-     * @param captions 图片说明文字列表
+     * @param captions 图片说明文字列表（仅第一个生效）
      */
-    public void sendMediaGroupFromBytes(Long chatId, List<byte[]> photoBytesList, List<String> captions) {
+    public List<Message> sendMediaGroupFromBytes(Long chatId, List<byte[]> photoBytesList, List<String> captions) {
         SendMediaGroup sendMediaGroup = new SendMediaGroup();
         sendMediaGroup.setChatId(chatId.toString());
         
+        String caption = (captions != null && !captions.isEmpty()) ? captions.get(0) : null;
         List<InputMedia> mediaList = new ArrayList<>();
         
-        for (int i = 0; i < photoBytesList.size(); i++) {
-            try {
-                // 创建临时文件来发送图片
+        try {
+            for (int i = 0; i < photoBytesList.size(); i++) {
                 File tempFile = File.createTempFile("temp_photo_", ".jpg");
                 tempFile.deleteOnExit();
                 
-                // 写入字节数组到临时文件
                 try (FileOutputStream fos = new FileOutputStream(tempFile)) {
                     fos.write(photoBytesList.get(i));
                 }
                 
-                // 使用构建器模式创建InputMediaPhoto，对于临时文件使用路径字符串
-                InputMediaPhoto inputMediaPhoto = InputMediaPhoto.builder()
-                    .media(tempFile.getAbsolutePath())
-                    .build();
-                
-                // 根据Telegram Bot API规范，caption只能设置在媒体组的第一个元素上
-                if (captions != null && i < captions.size() && i == 0) {
-                    inputMediaPhoto.setCaption(captions.get(i));
-                }
-                
-                mediaList.add(inputMediaPhoto);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
+                mediaList.add(buildPhotoMedia(tempFile.getAbsolutePath(), i == 0 ? caption : null));
             }
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
         }
         
         sendMediaGroup.setMedias(mediaList);
         
         try {
-            execute(sendMediaGroup);
+            return execute(sendMediaGroup);
         } catch (TelegramApiException e) {
             throw new RuntimeException(e);
+        }
+    }
+    
+    /**
+     * 发送相册（图片/视频混合），整体作为一条消息，说明文字挂在第一项上
+     *
+     * @param chatId  接收者聊天ID
+     * @param mediaPaths 媒体路径/URL列表（按扩展名区分图片和视频）
+     * @param caption 相册说明文字
+     */
+    public List<Message> sendMediaGroupMixed(Long chatId, List<String> mediaPaths, String caption) {
+        SendMediaGroup sendMediaGroup = new SendMediaGroup();
+        sendMediaGroup.setChatId(chatId.toString());
+        
+        List<InputMedia> mediaList = new ArrayList<>();
+        for (int i = 0; i < mediaPaths.size(); i++) {
+            String mediaPath = mediaPaths.get(i);
+            String itemCaption = i == 0 ? caption : null;
+            mediaList.add(isVideoPath(mediaPath)
+                    ? buildVideoMedia(mediaPath, itemCaption)
+                    : buildPhotoMedia(mediaPath, itemCaption));
+        }
+        
+        sendMediaGroup.setMedias(mediaList);
+        
+        try {
+            return execute(sendMediaGroup);
+        } catch (TelegramApiException e) {
+            throw new RuntimeException(e);
+        }
+    }
+    
+    public static boolean isVideoPath(String path) {
+        String lower = path.toLowerCase();
+        return lower.endsWith(".mp4") || lower.endsWith(".mov") || lower.endsWith(".m4v")
+                || lower.endsWith(".webm") || lower.endsWith(".avi") || lower.endsWith(".mkv");
+    }
+    
+    /**
+     * 构建输入媒体：URL直接引用；本地文件通过attach://方式上传
+     */
+    private InputMediaPhoto buildPhotoMedia(String pathOrUrl, String caption) {
+        InputMediaPhoto media;
+        if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+            media = new InputMediaPhoto(pathOrUrl);
+        } else {
+            File file = new File(pathOrUrl);
+            String attachName = file.getName();
+            media = new InputMediaPhoto("attach://" + attachName);
+            media.setNewMedia(true);
+            media.setMediaName(attachName);
+            media.setNewMediaFile(file);
+        }
+        applyCaption(media, caption);
+        return media;
+    }
+    
+    /**
+     * 构建输入视频：URL直接引用；本地文件通过attach://方式上传
+     */
+    private InputMediaVideo buildVideoMedia(String pathOrUrl, String caption) {
+        InputMediaVideo media;
+        if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+            media = new InputMediaVideo(pathOrUrl);
+        } else {
+            File file = new File(pathOrUrl);
+            String attachName = file.getName();
+            media = new InputMediaVideo("attach://" + attachName);
+            media.setNewMedia(true);
+            media.setMediaName(attachName);
+            media.setNewMediaFile(file);
+        }
+        media.setSupportsStreaming(true);
+        applyCaption(media, caption);
+        return media;
+    }
+    
+    private void applyCaption(InputMedia media, String caption) {
+        if (caption != null && !caption.isEmpty()) {
+            media.setCaption(caption);
+            media.setParseMode("HTML");
         }
     }
 
@@ -306,7 +410,7 @@ public class Bot extends TelegramLongPollingBot {
      * @param videoPath 视频路径
      * @param caption 视频说明文字
      */
-    public void sendVideoWithCaption(Long chatId, String videoPath, String caption) {
+    public Message sendVideoWithCaption(Long chatId, String videoPath, String caption) {
         SendVideo sendVideo = new SendVideo();
         sendVideo.setChatId(chatId.toString());
         
@@ -319,10 +423,13 @@ public class Bot extends TelegramLongPollingBot {
             sendVideo.setVideo(new InputFile(new File(videoPath), new File(videoPath).getName()));
         }
         
-        sendVideo.setCaption(caption);
+        if (caption != null && !caption.isEmpty()) {
+            sendVideo.setCaption(caption);
+            sendVideo.setParseMode("HTML");
+        }
         
         try {
-            execute(sendVideo);
+            return execute(sendVideo);
         } catch (TelegramApiException e) {
             throw new RuntimeException(e);
         }
@@ -340,7 +447,10 @@ public class Bot extends TelegramLongPollingBot {
         sendVideo.setChatId(chatId.toString());
         // 根据Telegram Bot API要求，即使是URL也需要使用InputFile包装
         sendVideo.setVideo(new InputFile(videoUrl));
-        sendVideo.setCaption(caption);
+        if (caption != null && !caption.isEmpty()) {
+            sendVideo.setCaption(caption);
+            sendVideo.setParseMode("HTML");
+        }
         
         try {
             execute(sendVideo);
@@ -371,11 +481,45 @@ public class Bot extends TelegramLongPollingBot {
             }
             
             sendVideo.setVideo(new InputFile(tempFile, tempFile.getName()));
-            sendVideo.setCaption(caption);
+            if (caption != null && !caption.isEmpty()) {
+                sendVideo.setCaption(caption);
+                sendVideo.setParseMode("HTML");
+            }
             
             execute(sendVideo);
         } catch (TelegramApiException | java.io.IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private Long botUserId;
+
+    public Long getBotUserId() throws TelegramApiException {
+        if (botUserId == null) {
+            User me = getMe();
+            botUserId = me.getId();
+        }
+        return botUserId;
+    }
+
+    /**
+     * 获取会话信息（标题、类型等），chatId 支持数字ID或 @用户名
+     */
+    public Chat getChatInfo(String chatId) throws TelegramApiException {
+        return execute(GetChat.builder().chatId(chatId).build());
+    }
+
+    /**
+     * 获取成员数，需要机器人是会话管理员
+     */
+    public Integer getChatMemberCount(String chatId) throws TelegramApiException {
+        return execute(GetChatMemberCount.builder().chatId(chatId).build());
+    }
+
+    /**
+     * 查询指定成员在会话中的身份，用于判断机器人权限
+     */
+    public ChatMember getChatMember(String chatId, Long userId) throws TelegramApiException {
+        return execute(GetChatMember.builder().chatId(chatId).userId(userId).build());
     }
 }

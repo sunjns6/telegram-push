@@ -23,30 +23,33 @@ public class HtmlUtils {
     }
     
     /**
-     * 将HTML转换为适合Telegram的格式
+     * 将HTML转换为Telegram HTML解析模式（parse_mode=HTML）支持的内容，
+     * 保留粗体、斜体、下划线、删除线、链接、代码等格式，块级标签转为换行
      */
-    public static String convertForTelegram(String html) {
-        // 替换HTML标签为Telegram支持的格式
-        String converted = html
-            .replaceAll("<b>|<strong>", "*")      // 粗体标记
-            .replaceAll("</b>|</strong>", "*")
-            .replaceAll("<i>|<em>", "_")          // 斜体标记
-            .replaceAll("</i>|</em>", "_")
-            .replaceAll("<u>", "")                // 下划线（Telegram不直接支持）
-            .replaceAll("</u>", "")
-            .replaceAll("<br/?>", "\n")          // 换行
-            .replaceAll("<p>", "\n")              // 段落
-            .replaceAll("</p>", "")
-            .replaceAll("&nbsp;", " ")            // 空格
-            .replaceAll("&amp;", "&")              // & 符号
-            .replaceAll("&lt;", "<")               // < 符号
-            .replaceAll("&gt;", ">");              // > 符号
-        
-        // 移除img标签但保留图片占位符，其他标签则完全移除
-        converted = converted.replaceAll("<img[^>]*>", "[图片]");
-        converted = converted.replaceAll("<[^>]*>", "");
-        
-        return converted.trim();
+    public static String convertForTelegramHtml(String html) {
+        if (html == null) {
+            return null;
+        }
+        String prepared = html
+            .replaceAll("(?i)<br\\s*/?>", "\n")                // 换行
+            .replaceAll("(?i)<img[^>]*>", "[图片]")            // 图片占位符
+            .replaceAll("(?i)<(h[1-6])[^>]*>", "\n<b>")        // 标题转为加粗行
+            .replaceAll("(?i)</h[1-6]>", "</b>")
+            .replaceAll("(?i)<(pre|blockquote)\\b[^>]*>", "\n<$1>")  // 代码块/引用块保留标签
+            .replaceAll("(?i)</p>|</div>|</ul>|</ol>", "")
+            .replaceAll("(?i)<p(\\s[^>]*)?>|<div[^>]*>|<ul[^>]*>|<ol[^>]*>", "\n")
+            .replaceAll("(?i)<li[^>]*>", "\n• ");
+
+        Safelist safelist = Safelist.none()
+            .addTags("b", "strong", "i", "em", "u", "s", "a", "code", "pre", "blockquote")
+            .addAttributes("a", "href");
+
+        // 关闭prettyPrint，否则换行符会被折叠为空格
+        String cleaned = Jsoup.clean(prepared, "", safelist,
+                new org.jsoup.nodes.Document.OutputSettings().prettyPrint(false))
+            .replace('\u00a0', ' ')
+            .trim();
+        return cleaned.replaceAll("\\n{3,}", "\n\n");
     }
     
     /**

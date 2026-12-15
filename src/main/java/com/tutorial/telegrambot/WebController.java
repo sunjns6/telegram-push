@@ -44,7 +44,7 @@ public class WebController {
             // 如果没有提供聊天ID，则使用默认ID
             String actualChatId = (chatId == null || chatId.trim().isEmpty()) ? DEFAULT_CHAT_ID : chatId;
             Long chatIdLong = Long.parseLong(actualChatId);
-            String telegramCaption = HtmlUtils.convertForTelegram(caption);
+            String telegramCaption = HtmlUtils.convertForTelegramHtml(caption);
             
             // 检查是否为Data URL
             if (photoPath.startsWith("data:image")) {
@@ -80,7 +80,7 @@ public class WebController {
             String actualChatId = (chatId == null || chatId.trim().isEmpty()) ? DEFAULT_CHAT_ID : chatId;
             Long chatIdLong = Long.parseLong(actualChatId);
             // 转换HTML内容为Telegram兼容格式
-            String telegramCaption = HtmlUtils.convertForTelegram(caption);
+            String telegramCaption = HtmlUtils.convertForTelegramHtml(caption);
             botService.sendPhotoWithCaptionByUrl(chatIdLong, imageUrl, telegramCaption);
             return "图片发送成功！";
         } catch (Exception e) {
@@ -107,7 +107,7 @@ public class WebController {
             
             if (!videoUrls.isEmpty()) {
                 // 如果富文本中包含视频，优先发送视频
-                String textWithoutVideos = HtmlUtils.convertForTelegram(caption);
+                String textWithoutVideos = HtmlUtils.convertForTelegramHtml(caption);
                             
                 // 发送所有视频
                 for (String videoUrl : videoUrls) {
@@ -127,8 +127,8 @@ public class WebController {
                             botService.sendVideoWithCaption(chatIdLong, tempVideoFile.getAbsolutePath(), textWithoutVideos);
                         } catch (Exception e) {
                             // 如果处理视频数据失败，尝试作为普通文本发送
-                            String telegramCaption = HtmlUtils.convertForTelegram(caption);
-                            botService.sendText(chatIdLong, telegramCaption);
+                            String telegramCaption = HtmlUtils.convertForTelegramHtml(caption);
+                            botService.sendTextHtml(chatIdLong, telegramCaption);
                             return "视频数据处理失败，已发送文本内容：" + e.getMessage();
                         }
                     } else {
@@ -139,7 +139,7 @@ public class WebController {
                 return "富文本中的视频及文字发送成功！共发送 " + videoUrls.size() + " 个视频";
             } else if (!imageUrls.isEmpty()) {
                 // 如果富文本中包含图片（在没有视频的情况下）
-                String textWithoutImages = HtmlUtils.convertForTelegram(caption);
+                String textWithoutImages = HtmlUtils.convertForTelegramHtml(caption);
                 
                 // 检查是否都是Data URL图片
                 boolean allDataImages = imageUrls.stream().allMatch(url -> url.startsWith("data:image"));
@@ -226,8 +226,8 @@ public class WebController {
                 }
             } else {
                 // 如果没有视频或图片，只发送文本
-                String telegramCaption = HtmlUtils.convertForTelegram(caption);
-                botService.sendText(chatIdLong, telegramCaption);
+                String telegramCaption = HtmlUtils.convertForTelegramHtml(caption);
+                botService.sendTextHtml(chatIdLong, telegramCaption);
                 return "文本发送成功！";
             }
         } catch (Exception e) {
@@ -240,65 +240,55 @@ public class WebController {
     public String sendGridContent(
             @RequestParam("chatId") String chatId,
             @RequestParam("caption") String caption,
-            @RequestParam(value = "images", required = false) List<MultipartFile> images,
-            @RequestParam(value = "video", required = false) MultipartFile video) {
+            @RequestParam(value = "files", required = false) List<MultipartFile> files) {
         try {
             // 如果没有提供聊天ID，则使用默认ID
             String actualChatId = (chatId == null || chatId.trim().isEmpty()) ? DEFAULT_CHAT_ID : chatId;
             Long chatIdLong = Long.parseLong(actualChatId);
+            String htmlCaption = HtmlUtils.convertForTelegramHtml(caption);
             
-            // 首先发送视频（如果有）
-            if (video != null && !video.isEmpty()) {
-                // 保存视频到临时文件
-                File tempVideoFile = File.createTempFile("temp_video_", "." + getFileExtension(video.getOriginalFilename()));
-                tempVideoFile.deleteOnExit();
-                video.transferTo(tempVideoFile);
-                
-                // 发送视频 - 使用绝对路径（本地文件）
-                botService.sendVideoWithCaption(chatIdLong, tempVideoFile.getAbsolutePath(), HtmlUtils.convertForTelegram(caption));
-            }
-            
-            // 如果有图片，发送图片（作为媒体组）
-            if (images != null && !images.isEmpty()) {
-                List<String> imagePaths = new ArrayList<>();
-                List<String> captions = new ArrayList<>();
-                
-                for (int i = 0; i < images.size(); i++) {
-                    MultipartFile image = images.get(i);
-                    if (!image.isEmpty()) {
-                        // 保存图片到临时文件
-                        File tempImageFile = File.createTempFile("temp_image_", "." + getFileExtension(image.getOriginalFilename()));
-                        tempImageFile.deleteOnExit();
-                        image.transferTo(tempImageFile);
-                        
-                        // 添加图片路径 - 使用绝对路径（本地文件）
-                        imagePaths.add(tempImageFile.getAbsolutePath());
-                        // 每个图片都使用相同的标题
-                        captions.add(HtmlUtils.convertForTelegram(caption));
+            // 图片/视频统一保存为临时文件，按同一相册发送
+            List<String> mediaPaths = new ArrayList<>();
+            if (files != null) {
+                for (MultipartFile file : files) {
+                    if (!file.isEmpty()) {
+                        File tempFile = File.createTempFile("temp_media_", "." + getFileExtension(file.getOriginalFilename()));
+                        tempFile.deleteOnExit();
+                        file.transferTo(tempFile);
+                        mediaPaths.add(tempFile.getAbsolutePath());
                     }
                 }
-                
-                // 发送媒体组
-                if (!imagePaths.isEmpty()) {
-                    botService.sendMediaGroup(chatIdLong, imagePaths, captions);
-                }
             }
             
-            // 如果既没有图片也没有视频，只发送文本
-            if ((images == null || images.isEmpty()) && (video == null || video.isEmpty())) {
-                botService.sendText(chatIdLong, HtmlUtils.convertForTelegram(caption));
+            long imageCount = mediaPaths.stream().filter(path -> !Bot.isVideoPath(path)).count();
+            long videoCount = mediaPaths.size() - imageCount;
+            
+            List<Integer> messageIds = new ArrayList<>();
+            if (mediaPaths.isEmpty()) {
+                messageIds.add(botService.sendTextHtml(chatIdLong, htmlCaption).getMessageId());
+            } else if (mediaPaths.size() == 1) {
+                // 相册至少需要2项，单项时按普通消息发送
+                String mediaPath = mediaPaths.get(0);
+                if (Bot.isVideoPath(mediaPath)) {
+                    messageIds.add(botService.sendVideoWithCaption(chatIdLong, mediaPath, htmlCaption).getMessageId());
+                } else {
+                    messageIds.add(botService.sendPhotoWithCaption(chatIdLong, mediaPath, htmlCaption).getMessageId());
+                }
+            } else {
+                for (org.telegram.telegrambots.meta.api.objects.Message message
+                        : botService.sendMediaGroupMixed(chatIdLong, mediaPaths, htmlCaption)) {
+                    messageIds.add(message.getMessageId());
+                }
             }
             
             StringBuilder result = new StringBuilder("九宫格内容发送成功！");
-            if (images != null && !images.isEmpty()) {
-                result.append(" 共发送 ").append(images.size()).append(" 张图片");
-            }
-            if (video != null && !video.isEmpty()) {
-                result.append(" 1 个视频");
-            }
-            if ((images == null || images.isEmpty()) && (video == null || video.isEmpty())) {
+            if (mediaPaths.isEmpty()) {
                 result.append(" 纯文本");
+            } else {
+                result.append(" 共 ").append(mediaPaths.size()).append(" 项（图片 ").append(imageCount)
+                        .append("，视频 ").append(videoCount).append("）");
             }
+            result.append(" 消息ID: ").append(messageIds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
             
             return result.toString();
             
