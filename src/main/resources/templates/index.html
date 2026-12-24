@@ -63,6 +63,86 @@
             border-radius: 6px;
             border: 1px solid #dee2e6;
             display: block;
+            pointer-events: none;
+        }
+        .grid-item {
+            position: relative;
+            cursor: grab;
+            border-radius: 6px;
+            transition: opacity 0.15s ease, transform 0.15s ease;
+            user-select: none;
+        }
+        .grid-item:active {
+            cursor: grabbing;
+        }
+        .grid-item.dragging {
+            opacity: 0.4;
+        }
+        .grid-item.drag-over {
+            outline: 2px dashed #0d6efd;
+            outline-offset: 2px;
+        }
+        .grid-index {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            min-width: 22px;
+            height: 22px;
+            padding: 0 6px;
+            border-radius: 11px;
+            background: rgba(0, 0, 0, 0.65);
+            color: #fff;
+            font-size: 12px;
+            line-height: 22px;
+            text-align: center;
+            pointer-events: none;
+        }
+        .grid-remove-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            border: none;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.65);
+            color: #fff;
+            font-size: 15px;
+            line-height: 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .grid-remove-btn:hover {
+            background: #dc3545;
+        }
+        .grid-move-bar {
+            position: absolute;
+            right: 6px;
+            bottom: 6px;
+            display: flex;
+            gap: 4px;
+        }
+        .grid-move-btn {
+            width: 24px;
+            height: 22px;
+            padding: 0;
+            border: none;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.65);
+            color: #fff;
+            font-size: 12px;
+            line-height: 22px;
+            text-align: center;
+            cursor: pointer;
+        }
+        .grid-move-btn:hover:not(:disabled) {
+            background: #0d6efd;
+        }
+        .grid-move-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
         }
     </style>
 </head>
@@ -111,7 +191,7 @@
                                     <button class="btn btn-outline-secondary" type="button" id="addMoreImages">添加更多</button>
                                     <button class="btn btn-outline-danger" type="button" id="clearGridImages">清空</button>
                                 </div>
-                                <div class="form-text">图片和视频可混合选择，最多 9 项；发送后拼成一个相册，只有 1 项时按单条消息发送</div>
+                                <div class="form-text">图片和视频可混合选择，最多 9 项；支持拖拽或点击箭头调整顺序、单张删除；发送后拼成一个相册，只有 1 项时按单条消息发送</div>
 
                                 <div id="gridPreview" class="row row-cols-3 g-2 mt-1"></div>
 
@@ -306,23 +386,24 @@
             
             // 九宫格图片累积选择功能
             let selectedGridFiles = [];
-            
-            // 主文件选择器：首次选择
-            document.getElementById('gridImages').addEventListener('change', function(event) {
-                const newFiles = Array.from(event.target.files);
-                
-                // 添加新文件到已选文件列表（最多9个）
+            let gridPreviewUrls = [];
+            let dragSourceIndex = null;
+
+            function appendGridFiles(fileList) {
+                const newFiles = Array.from(fileList);
                 newFiles.forEach(file => {
                     if (selectedGridFiles.length < 9 && !selectedGridFiles.some(f => f.name === file.name && f.size === file.size)) {
                         selectedGridFiles.push(file);
                     }
                 });
-                
-                // 限制总数为9
                 selectedGridFiles = selectedGridFiles.slice(0, 9);
-                
-                // 更新预览
                 updateGridPreviews();
+            }
+
+            // 主文件选择器：首次选择
+            document.getElementById('gridImages').addEventListener('change', function(event) {
+                appendGridFiles(event.target.files);
+                event.target.value = '';
             });
             
             // "添加更多图片"按钮：追加选择
@@ -333,28 +414,34 @@
             
             // 隐藏的文件输入框：追加选择
             document.getElementById('hiddenGridImages').addEventListener('change', function(event) {
-                const newFiles = Array.from(event.target.files);
-                
-                // 添加新文件到已选文件列表（最多9个）
-                newFiles.forEach(file => {
-                    if (selectedGridFiles.length < 9 && !selectedGridFiles.some(f => f.name === file.name && f.size === file.size)) {
-                        selectedGridFiles.push(file);
-                    }
-                });
-                
-                // 限制总数为9
-                selectedGridFiles = selectedGridFiles.slice(0, 9);
-                
-                // 更新预览
-                updateGridPreviews();
+                appendGridFiles(event.target.files);
+                event.target.value = '';
             });
             
             function isVideoFile(file) {
                 return file.type.startsWith('video/');
             }
 
-            // 更新九宫格缩略图（图片和视频混合）
+            function removeGridFile(index) {
+                selectedGridFiles.splice(index, 1);
+                updateGridPreviews();
+            }
+
+            function moveGridFile(fromIndex, toIndex) {
+                if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0
+                        || fromIndex >= selectedGridFiles.length || toIndex >= selectedGridFiles.length) {
+                    return;
+                }
+                const [moved] = selectedGridFiles.splice(fromIndex, 1);
+                selectedGridFiles.splice(toIndex, 0, moved);
+                updateGridPreviews();
+            }
+
+            // 更新九宫格缩略图（图片和视频混合，支持拖拽排序、箭头微调、单张删除）
             function updateGridPreviews() {
+                gridPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+                gridPreviewUrls = [];
+
                 const previewContainer = document.getElementById('gridPreview');
                 previewContainer.innerHTML = '';
                 document.getElementById('gridCount').textContent = '已选 ' + selectedGridFiles.length + '/9 项';
@@ -364,11 +451,47 @@
                     col.className = 'col';
 
                     const wrap = document.createElement('div');
-                    wrap.className = 'position-relative';
+                    wrap.className = 'grid-item';
+                    wrap.draggable = true;
+                    wrap.dataset.index = String(index);
+                    wrap.title = '拖动可调整顺序：' + file.name;
+
+                    wrap.addEventListener('dragstart', function(e) {
+                        dragSourceIndex = index;
+                        wrap.classList.add('dragging');
+                        if (e.dataTransfer) {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', String(index));
+                        }
+                    });
+                    wrap.addEventListener('dragend', function() {
+                        dragSourceIndex = null;
+                        wrap.classList.remove('dragging');
+                        previewContainer.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                    });
+                    wrap.addEventListener('dragover', function(e) {
+                        e.preventDefault();
+                        if (dragSourceIndex !== null && dragSourceIndex !== index) {
+                            wrap.classList.add('drag-over');
+                        }
+                    });
+                    wrap.addEventListener('dragleave', function() {
+                        wrap.classList.remove('drag-over');
+                    });
+                    wrap.addEventListener('drop', function(e) {
+                        e.preventDefault();
+                        wrap.classList.remove('drag-over');
+                        if (dragSourceIndex !== null && dragSourceIndex !== index) {
+                            moveGridFile(dragSourceIndex, index);
+                        }
+                    });
 
                     const isVideo = isVideoFile(file);
+                    const objectUrl = URL.createObjectURL(file);
+                    gridPreviewUrls.push(objectUrl);
+
                     const media = document.createElement(isVideo ? 'video' : 'img');
-                    media.src = URL.createObjectURL(file);
+                    media.src = objectUrl;
                     media.className = 'grid-thumb';
                     media.alt = '第 ' + (index + 1) + ' 项';
                     if (isVideo) {
@@ -380,6 +503,54 @@
                         wrap.appendChild(badge);
                     }
                     wrap.appendChild(media);
+
+                    const indexBadge = document.createElement('span');
+                    indexBadge.className = 'grid-index';
+                    indexBadge.textContent = String(index + 1);
+                    wrap.appendChild(indexBadge);
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'grid-remove-btn';
+                    removeBtn.title = '删除此项';
+                    removeBtn.textContent = '×';
+                    removeBtn.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        removeGridFile(index);
+                    });
+                    wrap.appendChild(removeBtn);
+
+                    if (selectedGridFiles.length > 1) {
+                        const moveBar = document.createElement('div');
+                        moveBar.className = 'grid-move-bar';
+
+                        const leftBtn = document.createElement('button');
+                        leftBtn.type = 'button';
+                        leftBtn.className = 'grid-move-btn';
+                        leftBtn.title = '前移';
+                        leftBtn.textContent = '←';
+                        leftBtn.disabled = index === 0;
+                        leftBtn.addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            moveGridFile(index, index - 1);
+                        });
+
+                        const rightBtn = document.createElement('button');
+                        rightBtn.type = 'button';
+                        rightBtn.className = 'grid-move-btn';
+                        rightBtn.title = '后移';
+                        rightBtn.textContent = '→';
+                        rightBtn.disabled = index === selectedGridFiles.length - 1;
+                        rightBtn.addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            moveGridFile(index, index + 1);
+                        });
+
+                        moveBar.appendChild(leftBtn);
+                        moveBar.appendChild(rightBtn);
+                        wrap.appendChild(moveBar);
+                    }
+
                     col.appendChild(wrap);
                     previewContainer.appendChild(col);
                 });
